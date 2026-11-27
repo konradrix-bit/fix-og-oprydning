@@ -1,7 +1,7 @@
 @echo off
 setlocal
 chcp 65001 >nul
-title ISAKU
+title SIRANDO
 cd /d "%~dp0"
 set "PYTHONUTF8=1"
 set "PYTHONIOENCODING=utf-8"
@@ -27,6 +27,6 @@ if errorlevel 1 (
   exit /b 1
 )
 
-%PY% "%~dp0isaku.py"
+%PY% "%~dp0sirando.py"
 echo.
 pause

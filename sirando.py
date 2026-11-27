@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""ISAKU — finds free guns.lol and Discord names and sends them to a webhook."""
+"""SIRANDO — finds free names and sends them to a webhook."""
 
 from __future__ import annotations
 
-import getpass
 import itertools
 import os
 import random
@@ -26,7 +25,11 @@ DISCORD_SUGGEST_URLS = (
     "https://discord.com/api/v9/unique-username/username-suggestions-unauthed",
     "https://discord.com/api/v10/unique-username/username-suggestions-unauthed",
     "https://canary.discord.com/api/v9/unique-username/username-suggestions-unauthed",
+    "https://canary.discord.com/api/v10/unique-username/username-suggestions-unauthed",
     "https://ptb.discord.com/api/v9/unique-username/username-suggestions-unauthed",
+    "https://ptb.discord.com/api/v10/unique-username/username-suggestions-unauthed",
+    "https://discordapp.com/api/v9/unique-username/username-suggestions-unauthed",
+    "https://discordapp.com/api/v10/unique-username/username-suggestions-unauthed",
 )
 ROBLOX_URL = "https://auth.roblox.com/v1/usernames/validate"
 FORTNITE_URL = "https://www.epicgames.com/id/api/account/displayName/validate"
@@ -37,7 +40,7 @@ USER_AGENT = (
 )
 DELAYS = {
     "guns": 0.15,
-    "discord": 0.02,
+    "discord": 0.75,
     "fortnite": 0.15,
     "roblox": 0.15,
     "minecraft": 0.05,
@@ -80,32 +83,33 @@ WEBHOOK_HOSTS = {
 }
 
 BANNER = """\
-██╗███████╗ █████╗ ██╗  ██╗██╗   ██╗
-██║██╔════╝██╔══██╗██║ ██╔╝██║   ██║
-██║███████╗███████║█████╔╝ ██║   ██║
-██║╚════██║██╔══██║██╔═██╗ ██║   ██║
-██║███████║██║  ██║██║  ██╗╚██████╔╝
-╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝"""
+███████╗██╗██████╗  █████╗ ███╗   ██╗██████╗  ██████╗ 
+██╔════╝██║██╔══██╗██╔══██╗████╗  ██║██╔══██╗██╔═══██╗
+███████╗██║██████╔╝███████║██╔██╗ ██║██║  ██║██║   ██║
+╚════██║██║██╔══██╗██╔══██║██║╚██╗██║██║  ██║██║   ██║
+███████║██║██║  ██║██║  ██║██║ ╚████║██████╔╝╚██████╔╝
+╚══════╝╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═════╝  ╚═════╝ """
 
-RESET = "\033[0m"
 BOLD = "\033[1m"
 DIM = "\033[2m"
 HIDE_CURSOR = "\033[?25l"
 SHOW_CURSOR = "\033[?25h"
+BG = "\033[48;2;6;12;24m"
+RESET = "\033[0m" + BG
 
 
 def rgb(red: int, green: int, blue: int) -> str:
     return f"\033[38;2;{red};{green};{blue}m"
 
 
-PURPLE = rgb(168, 85, 247)
-PURPLE_DEEP = rgb(88, 28, 135)
-PURPLE_SOFT = rgb(216, 180, 254)
-PURPLE_HOT = rgb(192, 132, 252)
-INK = rgb(245, 243, 255)
-MUTED = rgb(161, 161, 170)
-MINT = rgb(74, 222, 128)
-ROSE = rgb(251, 113, 133)
+PURPLE = rgb(37, 99, 235)
+PURPLE_DEEP = rgb(18, 42, 92)
+PURPLE_SOFT = rgb(147, 197, 253)
+PURPLE_HOT = rgb(96, 165, 250)
+INK = rgb(226, 236, 255)
+MUTED = rgb(126, 152, 186)
+MINT = rgb(45, 212, 191)
+ROSE = rgb(251, 146, 168)
 
 LANG = "da"
 COPY = {
@@ -127,7 +131,15 @@ COPY = {
         "subtitle": "ledige navne",
         "too_short": "{place} tillader ikke navne under {minimum} bogstaver, så det sted springes over.",
         "platform_blocked": "{place} svarede ikke, så det sted stoppes.",
-        "cooldown": "{place} er brugt op for nu. Det sted stoppes, uden at vente den lange pause.",
+        "cooldown": "{place} hviler et øjeblik. De andre steder kører videre.",
+        "rest_long": "{place} hviler, fordi siden bad om en lang pause. Start den igen senere, eller brug din token.",
+        "board": "overblik",
+        "hits": "seneste fund",
+        "live": "live",
+        "resting": "hviler",
+        "ready": "færdig",
+        "short": "for kort",
+        "preparing": "bygger listerne...",
         "token_help": "Discord lukker den offentlige søgning efter få navne. Din egen token tjekker navnene på din konto i stedet. Den skifter ikke navn og tilføjer ingen.",
         "token_hint": "Indsæt token, eller tryk Enter for at springe over",
         "token_bad": "Den token virkede ikke. Prøv igen, eller tryk Enter.",
@@ -157,7 +169,7 @@ COPY = {
         "field_place": "Sted",
         "title": "Ledigt {place} navn",
         "load": [
-            "starter isaku",
+            "starter sirando",
             "åbner session",
             "forbinder til siderne",
             "klargør webhook",
@@ -183,7 +195,15 @@ COPY = {
         "subtitle": "free names",
         "too_short": "{place} does not allow names under {minimum} letters, so that site is skipped.",
         "platform_blocked": "{place} did not answer, so that site is stopped.",
-        "cooldown": "{place} is used up for now. That site stops, without waiting out the long pause.",
+        "cooldown": "{place} rests for a moment. The other sites keep going.",
+        "rest_long": "{place} is resting because the site asked for a long pause. Start it again later, or use your token.",
+        "board": "board",
+        "hits": "latest finds",
+        "live": "live",
+        "resting": "resting",
+        "ready": "done",
+        "short": "too short",
+        "preparing": "building the lists...",
         "token_help": "Discord closes the public search after a few names. Your own token checks names on your account instead. It does not change your name and it does not add anyone.",
         "token_hint": "Paste a token, or press Enter to skip",
         "token_bad": "That token did not work. Try again, or press Enter.",
@@ -213,7 +233,7 @@ COPY = {
         "field_place": "Where",
         "title": "Free {place} name",
         "load": [
-            "starting isaku",
+            "starting sirando",
             "opening session",
             "connecting to the sites",
             "preparing webhook",
@@ -274,7 +294,7 @@ def write_centered(plain: str, color: str) -> None:
 
 
 def paint_watermark() -> int:
-    """Print the purple ISAKU watermark. Returns how many rows it used."""
+    """Print the dark blue SIRANDO watermark. Returns how many rows it used."""
     raw_lines = BANNER.splitlines()
     art_width = max(len(line) for line in raw_lines)
     lines = [line.ljust(art_width) for line in raw_lines]
@@ -288,7 +308,7 @@ def paint_watermark() -> int:
 
 
 def clear_screen() -> None:
-    sys.stdout.write("\033[2J\033[H")
+    sys.stdout.write(BG + "\033[2J\033[H")
     sys.stdout.flush()
 
 
@@ -330,7 +350,7 @@ def loading_frame(percent: int, message: str) -> list[tuple[str, str]]:
 
     rows = [
         ("┌" + "─" * (inner + 2) + "┐", PURPLE),
-        ("│ " + fit("LOADING") + " │", BOLD + PURPLE_HOT),
+        ("│ " + fit("SIRANDO") + " │", BOLD + PURPLE_HOT),
         ("│ " + fit(f"{bar}  {percent:3d}%") + " │", PURPLE),
         ("│ " + fit(message) + " │", PURPLE_SOFT),
         ("└" + "─" * (inner + 2) + "┘", PURPLE),
@@ -432,7 +452,7 @@ def prompt_language() -> None:
     global LANG
     clear_screen()
     write()
-    write_centered("ISAKU", BOLD + PURPLE)
+    write_centered("SIRANDO", BOLD + PURPLE)
     write()
     write(f"  {PURPLE}Sprog / Language{RESET}")
     write(f"  {MUTED}1 Dansk    2 English{RESET}")
@@ -486,10 +506,7 @@ def prompt_discord_token() -> str:
         write(f"  {MUTED}{t('token_hint')}{RESET}")
         sys.stdout.write(f"  {PURPLE_HOT}›{RESET} ")
         sys.stdout.flush()
-        try:
-            value = getpass.getpass("").strip()
-        except Exception:
-            value = input().strip()
+        value = input().strip()
         if not value:
             write(f"  {MUTED}{t('token_skip')}{RESET}")
             return ""
@@ -706,6 +723,14 @@ class DiscordChecker:
         if self.token:
             self.account.headers["Authorization"] = self.token
         self.quiet_until = {url: 0.0 for url in DISCORD_SUGGEST_URLS}
+        self.cursor = 0
+
+    def seconds_until_ready(self) -> float:
+        now = time.monotonic()
+        waiting = [until - now for until in self.quiet_until.values() if until > now]
+        if len(waiting) < len(self.quiet_until):
+            return 0.0
+        return min(waiting) if waiting else 0.0
 
     def check(self, name: str) -> str:
         if self.token:
@@ -743,10 +768,12 @@ class DiscordChecker:
         return "cooldown"
 
     def _public(self, name: str) -> str:
-        """Read a suggested username. A long limit switches address instead of waiting."""
-        now = time.monotonic()
+        """One suggestion lookup. A long limit parks that address and tries the next."""
         limited = False
-        for url in DISCORD_SUGGEST_URLS:
+        for _step in range(len(DISCORD_SUGGEST_URLS)):
+            now = time.monotonic()
+            url = DISCORD_SUGGEST_URLS[self.cursor % len(DISCORD_SUGGEST_URLS)]
+            self.cursor += 1
             if self.quiet_until[url] > now:
                 limited = True
                 continue
@@ -765,10 +792,10 @@ class DiscordChecker:
                 continue
             if response.status_code == 429:
                 wait = limit_seconds(response)
-                if wait is not None and wait <= 4:
+                if wait is not None and wait <= 3:
                     time.sleep(wait)
-                    continue
-                self.quiet_until[url] = time.monotonic() + (wait if wait is not None else 60)
+                else:
+                    self.quiet_until[url] = time.monotonic() + (wait if wait is not None else 60)
                 limited = True
                 continue
             if response.status_code != 200:
@@ -1046,14 +1073,14 @@ def send_webhook(webhook: str, platform: str, name: str) -> tuple[bool, str]:
     embed: dict[str, object] = {
         "title": t("title", place=place),
         "description": f"```\n{name}\n```",
-        "color": 0xA855F7,
+        "color": 0x2563EB,
         "fields": fields,
-        "footer": {"text": "ISAKU"},
+        "footer": {"text": "SIRANDO"},
     }
     if platform == "guns":
         embed["url"] = claim_url(name)
         fields.append({"name": "Claim", "value": claim_url(name)})
-    payload = {"username": "ISAKU", "embeds": [embed]}
+    payload = {"username": "SIRANDO", "embeds": [embed]}
     for attempt in range(3):
         try:
             response = requests.post(webhook, json=payload, timeout=15)
@@ -1076,111 +1103,186 @@ def send_webhook(webhook: str, platform: str, name: str) -> tuple[bool, str]:
     return False, t("webhook_silent")
 
 
-def status_line(platform: str, current: str, checked: int, found: int, target: int) -> None:
-    line = (
-        f"  {PURPLE}{PLACES[platform]:<12}{RESET} {INK}{current:<8}{RESET}"
-        f"  {MUTED}{t('checked')} {checked}{RESET}"
-        f"  {PURPLE_HOT}{t('free_of')} {found}/{target}{RESET}"
+CHECKERS = {
+    "guns": Checker,
+    "discord": DiscordChecker,
+    "fortnite": FortniteChecker,
+    "roblox": RobloxChecker,
+    "minecraft": MinecraftChecker,
+    "github": GitHubChecker,
+    "telegram": TelegramChecker,
+    "chess": ChessChecker,
+    "twitch": TwitchChecker,
+    "kick": KickChecker,
+}
+
+
+def paint_board(
+    lanes: list[dict[str, object]],
+    hits: list[tuple[str, str]],
+    started: float,
+    target: int,
+) -> None:
+    clear_screen()
+    write_centered("SIRANDO", BOLD + PURPLE)
+    write_centered(t("tagline"), MUTED)
+    elapsed = int(time.monotonic() - started)
+    mins, secs = divmod(elapsed, 60)
+    running = [lane for lane in lanes if lane["state"] != "short"]
+    total = sum(len(lane["found"]) for lane in running)
+    goal = target * len(running)
+    write()
+    write(
+        f"  {PURPLE}{t('board')}{RESET}  {INK}{total}/{goal}{RESET}"
+        f"  {MUTED}{mins:02d}:{secs:02d}{RESET}"
     )
-    sys.stdout.write("\r" + line + " " * 8)
-    sys.stdout.flush()
-
-
-def clear_status() -> None:
-    sys.stdout.write("\r" + " " * 90 + "\r")
-    sys.stdout.flush()
-
-
-def hunt(
-    webhook: str, target: int, mode: str, platform: str, token: str = ""
-) -> list[tuple[str, str]]:
-    known = load_known(platform)
-    place = PLACES[platform]
-    delay = DELAYS[platform]
-    write()
-    if mode == "other":
-        mixing = t("mixing_other", place=place)
-    else:
-        mixing = t(
-            "mixing_letters",
-            count=format_count(26 ** int(mode)),
-            place=place,
-            length=mode,
+    write(f"  {PURPLE_DEEP}{'─' * 56}{RESET}")
+    for lane in lanes:
+        state = str(lane["state"])
+        label = {
+            "run": t("live"),
+            "rest": t("resting"),
+            "done": t("ready"),
+            "short": t("short"),
+            "empty": t("ready"),
+        }.get(state, state)
+        found = lane["found"]
+        width = 14
+        filled = 0 if target == 0 or state == "short" else round(width * min(1, len(found) / target))
+        bar = "█" * filled + "░" * (width - filled)
+        current = str(lane["current"])
+        count = f"{len(found)}/{target}" if state != "short" else "—"
+        write(
+            f"  {PURPLE}{PLACES[str(lane['platform'])]:<12}{RESET} {PURPLE_HOT}{bar}{RESET}"
+            f"  {INK}{count:<7}{RESET} {MUTED}{label:<8}{RESET} {INK}{current:<8}{RESET}"
         )
-    write(f"  {MUTED}{mixing}{RESET}")
-    names = build_names(mode, known)
-    checkers = {
-        "guns": Checker,
-        "discord": DiscordChecker,
-        "fortnite": FortniteChecker,
-        "roblox": RobloxChecker,
-        "minecraft": MinecraftChecker,
-        "github": GitHubChecker,
-        "telegram": TelegramChecker,
-        "chess": ChessChecker,
-        "twitch": TwitchChecker,
-        "kick": KickChecker,
-    }
-    if platform == "discord":
-        checker = DiscordChecker(token)
-    else:
-        checker = checkers[platform]()
-    found: list[tuple[str, str]] = []
-    checked = 0
-    errors = 0
+    write(f"  {PURPLE_DEEP}{'─' * 56}{RESET}")
+    write(f"  {MUTED}{t('hits')}{RESET}")
+    if not hits:
+        write(f"  {MUTED}…{RESET}")
+    for platform, name in hits[-6:]:
+        write(f"  {MINT}{name:<10}{RESET} {MUTED}{PLACES[platform]}{RESET}")
+    sys.stdout.flush()
 
+
+def scan(
+    webhook: str, target: int, mode: str, places: list[str], token: str
+) -> tuple[list[tuple[str, str]], list[dict[str, object]]]:
     write()
-    search_key = "searching_one" if target == 1 else "searching"
-    write(f"  {PURPLE_SOFT}{t(search_key, target=target, place=place)}{RESET}")
-    write()
+    write(f"  {MUTED}{t('preparing')}{RESET}")
+    lanes: list[dict[str, object]] = []
+    for platform in places:
+        if mode != "other" and int(mode) < MIN_LENGTH[platform]:
+            lanes.append(
+                {
+                    "platform": platform,
+                    "names": [],
+                    "index": 0,
+                    "checker": None,
+                    "found": [],
+                    "checked": 0,
+                    "errors": 0,
+                    "state": "short",
+                    "current": "",
+                    "wait_until": 0.0,
+                }
+            )
+            continue
+        names = build_names(mode, load_known(platform))
+        checker = DiscordChecker(token) if platform == "discord" else CHECKERS[platform]()
+        lanes.append(
+            {
+                "platform": platform,
+                "names": names,
+                "index": 0,
+                "checker": checker,
+                "found": [],
+                "checked": 0,
+                "errors": 0,
+                "state": "run" if names else "empty",
+                "current": "",
+                "wait_until": 0.0,
+            }
+        )
 
-    if not names:
-        write(f"  {ROSE}{t('none_left', place=place)}{RESET}")
-        return found
-
+    hits: list[tuple[str, str]] = []
+    started = time.monotonic()
+    sys.stdout.write(HIDE_CURSOR)
     try:
-        for name in names:
-            if len(found) >= target:
-                break
-            checked += 1
-            status_line(platform, name, checked, len(found), target)
-            result = checker.check(name)
-            if result == "cooldown":
-                clear_status()
-                write(f"  {ROSE}{t('cooldown', place=place)}{RESET}")
-                break
-            if result == "error":
-                errors += 1
-                if errors >= 3:
-                    clear_status()
-                    write(f"  {ROSE}{t('platform_blocked', place=place)}{RESET}")
+        while True:
+            now = time.monotonic()
+            for lane in lanes:
+                if lane["state"] == "rest" and float(lane["wait_until"]) <= now:
+                    lane["state"] = "run"
+            runnable = [
+                lane
+                for lane in lanes
+                if lane["state"] == "run"
+                and len(lane["found"]) < target
+                and lane["index"] < len(lane["names"])
+            ]
+            if not runnable:
+                pending = [
+                    lane
+                    for lane in lanes
+                    if lane["state"] == "rest"
+                    and lane["index"] < len(lane["names"])
+                    and len(lane["found"]) < target
+                ]
+                if not pending:
                     break
-                time.sleep(delay)
-                continue
-            errors = 0
-            if result != "free":
-                time.sleep(delay)
+                gap = min(float(lane["wait_until"]) for lane in pending) - time.monotonic()
+                paint_board(lanes, hits, started, target)
+                if gap > 25:
+                    break
+                time.sleep(min(max(gap, 0.05), 1.0))
                 continue
 
-            clear_status()
-            remember(platform, name)
-            found.append((platform, name))
-            ok, note = send_webhook(webhook, platform, name)
-            color = MINT if ok else ROSE
-            write(f"  {MINT}{t('free')}{RESET}  {BOLD}{PURPLE_HOT}{name}{RESET}  {MUTED}{place}{RESET}")
-            if platform == "guns":
-                write(f"         {MUTED}{claim_url(name)}{RESET}")
-            write(f"         {color}{note}{RESET}")
-            write()
-            time.sleep(delay)
+            for lane in runnable:
+                names = lane["names"]
+                name = names[lane["index"]]
+                lane["current"] = name
+                paint_board(lanes, hits, started, target)
+                result = lane["checker"].check(name)
+                if result == "cooldown":
+                    lane["errors"] = 0
+                    lane["state"] = "rest"
+                    ready = 2.0
+                    seconds = getattr(lane["checker"], "seconds_until_ready", None)
+                    if seconds is not None:
+                        ready = max(seconds(), 1.0)
+                    lane["wait_until"] = time.monotonic() + ready
+                    continue
+                lane["index"] = int(lane["index"]) + 1
+                lane["checked"] = int(lane["checked"]) + 1
+                if result == "error":
+                    lane["errors"] = int(lane["errors"]) + 1
+                    if int(lane["errors"]) >= 4:
+                        lane["state"] = "rest"
+                        lane["wait_until"] = time.monotonic() + 2
+                        lane["errors"] = 0
+                    time.sleep(DELAYS[str(lane["platform"])])
+                    continue
+                lane["errors"] = 0
+                if result == "free":
+                    platform = str(lane["platform"])
+                    remember(platform, name)
+                    lane["found"].append((platform, name))
+                    hits.append((platform, name))
+                    send_webhook(webhook, platform, name)
+                    if len(lane["found"]) >= target:
+                        lane["state"] = "done"
+                if lane["index"] >= len(names):
+                    lane["state"] = "done"
+                time.sleep(DELAYS[str(lane["platform"])])
+            paint_board(lanes, hits, started, target)
     except KeyboardInterrupt:
-        clear_status()
-        write()
-        write(f"  {ROSE}{t('stopped')}{RESET}")
-        raise
-
-    clear_status()
-    return found
+        paint_board(lanes, hits, started, target)
+        return hits, lanes
+    finally:
+        sys.stdout.write(SHOW_CURSOR)
+        sys.stdout.flush()
+    return hits, lanes
 
 
 def show_menu() -> None:
@@ -1188,9 +1290,11 @@ def show_menu() -> None:
     paint_watermark()
     write()
     write_centered(t("tagline"), MUTED)
+    sys.stdout.write(f"\033]0;SIRANDO\007")
+    sys.stdout.flush()
 
 
-def finish(found: list[tuple[str, str]], target: int) -> None:
+def finish(found: list[tuple[str, str]], target: int, lanes: list[dict[str, object]]) -> None:
     write()
     write(f"  {PURPLE}{'━' * 42}{RESET}")
     if found and len(found) >= target:
@@ -1203,11 +1307,19 @@ def finish(found: list[tuple[str, str]], target: int) -> None:
         write(f"  {ROSE}{t('none')}{RESET}")
     for platform, name in found:
         write(f"    {PURPLE_HOT}{name}{RESET}  {MUTED}{PLACES[platform]}{RESET}")
+    for lane in lanes:
+        if lane["state"] == "rest":
+            write(f"  {MUTED}{t('rest_long', place=PLACES[str(lane['platform'])])}{RESET}")
+        if lane["state"] == "short":
+            write(
+                f"  {MUTED}{t('too_short', place=PLACES[str(lane['platform'])], minimum=MIN_LENGTH[str(lane['platform'])])}{RESET}"
+            )
     write()
 
 
 def main() -> None:
     setup_console()
+    clear_screen()
     prompt_language()
     loading_screen()
     show_menu()
@@ -1217,20 +1329,13 @@ def main() -> None:
     places = prompt_places()
     token = prompt_discord_token() if "discord" in places else ""
     found: list[tuple[str, str]] = []
-    active = 0
+    lanes: list[dict[str, object]] = []
     try:
-        for platform in places:
-            if mode != "other" and int(mode) < MIN_LENGTH[platform]:
-                write()
-                write(
-                    f"  {ROSE}{t('too_short', place=PLACES[platform], minimum=MIN_LENGTH[platform])}{RESET}"
-                )
-                continue
-            active += 1
-            found.extend(hunt(webhook, target, mode, platform, token))
+        found, lanes = scan(webhook, target, mode, places, token)
     except KeyboardInterrupt:
         pass
-    finish(found, target * active if active else target)
+    active = sum(1 for lane in lanes if lane["state"] != "short")
+    finish(found, target * active if active else target, lanes)
 
 
 if __name__ == "__main__":
