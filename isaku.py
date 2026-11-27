@@ -27,14 +27,43 @@ USER_AGENT = (
     "AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/131.0.0.0 Safari/537.36"
 )
-DELAYS = {"guns": 0.35, "discord": 1.2, "fortnite": 0.8, "roblox": 0.45}
-MIN_LENGTH = {"guns": 2, "discord": 2, "fortnite": 3, "roblox": 3}
+DELAYS = {
+    "guns": 0.15,
+    "discord": 0.05,
+    "fortnite": 0.15,
+    "roblox": 0.15,
+    "minecraft": 0.05,
+    "github": 0.05,
+    "telegram": 0.1,
+    "chess": 0.05,
+    "twitch": 0.05,
+    "kick": 0.05,
+}
+MIN_LENGTH = {
+    "guns": 2,
+    "discord": 2,
+    "fortnite": 3,
+    "roblox": 3,
+    "minecraft": 3,
+    "github": 1,
+    "telegram": 5,
+    "chess": 3,
+    "twitch": 4,
+    "kick": 4,
+}
 PLACES = {
     "guns": "guns.lol",
     "discord": "Discord",
     "fortnite": "Fortnite",
     "roblox": "Roblox",
+    "minecraft": "Minecraft",
+    "github": "GitHub",
+    "telegram": "Telegram",
+    "chess": "Chess.com",
+    "twitch": "Twitch",
+    "kick": "Kick",
 }
+PLACE_ORDER = list(PLACES)
 WEBHOOK_HOSTS = {
     "discord.com",
     "discordapp.com",
@@ -83,11 +112,14 @@ COPY = {
         "names_hint": "2 bogstaver    3 bogstaver    4 bogstaver    5 andre navne",
         "names_bad": "Skriv 2, 3, 4 eller 5.",
         "place_label": "Sted",
-        "place_hint": "1 guns.lol    2 discord    3 fortnite    4 roblox    5 alle",
-        "place_bad": "Skriv 1, 2, 3, 4 eller 5.",
-        "tagline": "finder ledige navne på guns.lol, discord, fortnite og roblox",
+        "place_hint": "0 alle, eller flere numre som 1 5 9",
+        "place_bad": "Skriv et nummer fra listen, eller 0 for alle.",
+        "place_menu": "1 guns.lol    2 discord    3 fortnite   4 roblox\n5 minecraft  6 github     7 telegram   8 chess\n9 twitch     10 kick       0 alle",
+        "tagline": "finder ledige navne på mange sider",
+        "subtitle": "ledige navne",
         "too_short": "{place} tillader ikke navne under {minimum} bogstaver, så det sted springes over.",
         "platform_blocked": "{place} svarede ikke, så det sted stoppes.",
+        "cooldown": "{place} bad om en lang pause. Det sted stoppes med det samme.",
         "mixing_letters": "blander {count} {place}-navne på {length} bogstaver...",
         "mixing_other": "laver andre {place}-navne...",
         "searching": "leder efter {target} ledige {place}-navne",
@@ -131,11 +163,14 @@ COPY = {
         "names_hint": "2 letters    3 letters    4 letters    5 other names",
         "names_bad": "Enter 2, 3, 4 or 5.",
         "place_label": "Where",
-        "place_hint": "1 guns.lol    2 discord    3 fortnite    4 roblox    5 all",
-        "place_bad": "Enter 1, 2, 3, 4 or 5.",
-        "tagline": "finds free names on guns.lol, discord, fortnite and roblox",
+        "place_hint": "0 all, or several numbers like 1 5 9",
+        "place_bad": "Enter a number from the list, or 0 for all.",
+        "place_menu": "1 guns.lol    2 discord    3 fortnite   4 roblox\n5 minecraft  6 github     7 telegram   8 chess\n9 twitch     10 kick       0 all",
+        "tagline": "finds free names on a lot of sites",
+        "subtitle": "free names",
         "too_short": "{place} does not allow names under {minimum} letters, so that site is skipped.",
         "platform_blocked": "{place} did not answer, so that site is stopped.",
+        "cooldown": "{place} asked for a long pause. That site stops right away.",
         "mixing_letters": "shuffling {count} {place} names of {length} letters...",
         "mixing_other": "making other {place} names...",
         "searching": "looking for {target} free {place} names",
@@ -229,7 +264,7 @@ def paint_watermark() -> int:
     for line in lines:
         write_centered(line, BOLD + PURPLE)
     write_centered("━" * art_width, PURPLE_DEEP)
-    write_centered("guns · discord · fortnite · roblox", PURPLE_SOFT + DIM)
+    write_centered(t("subtitle"), PURPLE_SOFT + DIM)
     sys.stdout.flush()
     return len(lines) + 3
 
@@ -330,7 +365,7 @@ def loading_screen() -> None:
                 rule = "━" * art_width
                 for index, char in enumerate(rule):
                     put(grid, rest_row + art_height, pad + index, char, PURPLE_DEEP)
-                subtitle = "guns · discord · fortnite · roblox"
+                subtitle = t("subtitle")
                 sub_pad = pad + max(0, (art_width - len(subtitle)) // 2)
                 for index, char in enumerate(subtitle):
                     put(grid, rest_row + art_height + 1, sub_pad + index, char, DIM + PURPLE_SOFT)
@@ -427,7 +462,6 @@ def prompt_mode() -> str:
 
 
 def prompt_places() -> list[str]:
-    order = ["guns", "discord", "fortnite", "roblox"]
     words = {
         "1": "guns",
         "guns": "guns",
@@ -440,11 +474,29 @@ def prompt_places() -> list[str]:
         "fn": "fortnite",
         "4": "roblox",
         "roblox": "roblox",
+        "5": "minecraft",
+        "minecraft": "minecraft",
+        "mc": "minecraft",
+        "6": "github",
+        "github": "github",
+        "gh": "github",
+        "7": "telegram",
+        "telegram": "telegram",
+        "tg": "telegram",
+        "8": "chess",
+        "chess": "chess",
+        "9": "twitch",
+        "twitch": "twitch",
+        "10": "kick",
+        "kick": "kick",
     }
     while True:
+        write()
+        for line in t("place_menu").splitlines():
+            write(f"  {MUTED}{line}{RESET}")
         value = ask(t("place_label"), t("place_hint")).lower()
-        if value in {"5", "alle", "all", "begge", "both"}:
-            return list(order)
+        if value in {"0", "alle", "all", "begge", "both"}:
+            return list(PLACE_ORDER)
         chosen = []
         valid = True
         for part in value.replace(",", " ").split():
@@ -539,7 +591,7 @@ class Checker:
             try:
                 response = self.session.get(url, allow_redirects=False, timeout=20)
             except requests.RequestException:
-                time.sleep(1.2 + attempt)
+                time.sleep(0.4)
                 continue
 
             status = response.status_code
@@ -549,12 +601,11 @@ class Checker:
                     resets += 1
                 continue
             if status == 429:
-                time.sleep(2.5 + attempt)
-                continue
+                return "cooldown"
             if status == 404:
                 return "free"
             if status != 200:
-                time.sleep(0.8 + attempt)
+                time.sleep(0.4)
                 continue
 
             text = response.text
@@ -564,29 +615,8 @@ class Checker:
         return "error"
 
 
-def wait_out(seconds: float) -> None:
-    """Show a countdown while Discord's rate limit is in effect."""
-    seconds = max(0.0, seconds)
-    if seconds < 1.5:
-        time.sleep(seconds)
-        return
-    end = time.perf_counter() + seconds
-    while True:
-        left = end - time.perf_counter()
-        if left <= 0:
-            break
-        mins, secs = divmod(int(left) + 1, 60)
-        sys.stdout.write(
-            f"\r  {ROSE}{t('wait')}{RESET}  {PURPLE_HOT}{mins:02d}:{secs:02d}{RESET}   "
-        )
-        sys.stdout.flush()
-        time.sleep(min(1.0, left))
-    sys.stdout.write("\r" + " " * 48 + "\r")
-    sys.stdout.flush()
-
-
 class DiscordChecker:
-    """Checks Discord's public signup endpoint. It does not claim the name."""
+    """Reads Discord's public name suggestion. It does not claim the name."""
 
     def __init__(self) -> None:
         self.session = requests.Session()
@@ -601,34 +631,28 @@ class DiscordChecker:
         )
 
     def check(self, name: str) -> str:
-        """Return 'free', 'taken', or 'error'."""
-        for attempt in range(3):
-            try:
-                response = self.session.post(
-                    DISCORD_URL, json={"username": name}, timeout=20
-                )
-            except requests.RequestException:
-                time.sleep(1.2 + attempt)
-                continue
-
-            if response.status_code == 429:
-                wait_out(retry_after(response))
-                continue
-            if response.status_code == 400:
-                return "taken"
-            if response.status_code != 200:
-                time.sleep(1.0 + attempt)
-                continue
-            try:
-                taken = response.json().get("taken")
-            except ValueError:
-                return "error"
-            if taken is True:
-                return "taken"
-            if taken is False:
-                return "free"
+        """Suggest a name instead of the slow availability call. No long wait."""
+        try:
+            response = self.session.get(
+                "https://discord.com/api/v9/unique-username/username-suggestions-unauthed",
+                params={"global_name": name},
+                timeout=20,
+            )
+        except requests.RequestException:
             return "error"
-        return "error"
+        if response.status_code == 429:
+            return "cooldown"
+        if response.status_code != 200:
+            return "error"
+        try:
+            suggested = str(response.json().get("username", "")).lower()
+        except ValueError:
+            return "error"
+        if not suggested:
+            return "error"
+        if suggested == name.lower():
+            return "free"
+        return "taken"
 
 
 class RobloxChecker:
@@ -656,7 +680,7 @@ class RobloxChecker:
             try:
                 response = self.session.post(ROBLOX_URL, json=self._body(name), timeout=20)
             except requests.RequestException:
-                time.sleep(1.0)
+                time.sleep(0.4)
                 continue
             if response.status_code == 403:
                 token = response.headers.get("x-csrf-token")
@@ -664,10 +688,9 @@ class RobloxChecker:
                     self.session.headers["x-csrf-token"] = token
                     continue
             if response.status_code == 429:
-                time.sleep(2.0)
-                continue
+                return "cooldown"
             if response.status_code != 200:
-                time.sleep(0.8)
+                time.sleep(0.4)
                 continue
             try:
                 code = response.json().get("code")
@@ -712,16 +735,154 @@ class FortniteChecker:
                     FORTNITE_URL, json={"displayName": name}, timeout=20
                 )
             except requests.RequestException:
-                time.sleep(1.0 + attempt)
+                time.sleep(0.4)
                 continue
             if response.status_code == 204:
                 return "free"
             if response.status_code == 400:
                 return "taken"
             if response.status_code == 429:
-                time.sleep(2.0 + attempt)
-                continue
+                return "cooldown"
             return "error"
+        return "error"
+
+
+class MinecraftChecker:
+    def __init__(self) -> None:
+        self.session = requests.Session()
+        self.session.headers["User-Agent"] = USER_AGENT
+
+    def check(self, name: str) -> str:
+        try:
+            response = self.session.get(
+                f"https://api.mojang.com/users/profiles/minecraft/{name}",
+                timeout=20,
+            )
+        except requests.RequestException:
+            return "error"
+        if response.status_code == 200:
+            return "taken"
+        if response.status_code in {204, 404}:
+            return "free"
+        if response.status_code == 429:
+            return "cooldown"
+        return "error"
+
+
+class GitHubChecker:
+    def __init__(self) -> None:
+        self.session = requests.Session()
+        self.session.headers.update(
+            {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
+        )
+
+    def check(self, name: str) -> str:
+        try:
+            response = self.session.get(f"https://api.github.com/users/{name}", timeout=20)
+        except requests.RequestException:
+            return "error"
+        if response.status_code == 200:
+            return "taken"
+        if response.status_code == 404:
+            return "free"
+        if response.status_code in {403, 429}:
+            return "cooldown"
+        return "error"
+
+
+class TelegramChecker:
+    def __init__(self) -> None:
+        self.session = requests.Session()
+        self.session.headers["User-Agent"] = USER_AGENT
+
+    def check(self, name: str) -> str:
+        try:
+            response = self.session.get(f"https://t.me/{name}", timeout=20)
+        except requests.RequestException:
+            return "error"
+        if response.status_code == 429:
+            return "cooldown"
+        if response.status_code != 200:
+            return "error"
+        if f"Contact @{name}" in response.text:
+            return "free"
+        return "taken"
+
+
+class ChessChecker:
+    def __init__(self) -> None:
+        self.session = requests.Session()
+        self.session.headers["User-Agent"] = USER_AGENT
+
+    def check(self, name: str) -> str:
+        try:
+            response = self.session.get(
+                f"https://api.chess.com/pub/player/{name}", timeout=20
+            )
+        except requests.RequestException:
+            return "error"
+        if response.status_code == 200:
+            return "taken"
+        if response.status_code == 404:
+            return "free"
+        if response.status_code == 429:
+            return "cooldown"
+        return "error"
+
+
+class TwitchChecker:
+    def __init__(self) -> None:
+        self.session = requests.Session()
+        self.session.headers.update(
+            {
+                "User-Agent": USER_AGENT,
+                "Client-Id": "kimne78kx3ncx6brgo4mv6wki5h1ko",
+                "Content-Type": "application/json",
+            }
+        )
+
+    def check(self, name: str) -> str:
+        query = {
+            "query": "query($login:String!){user(login:$login){login}}",
+            "variables": {"login": name},
+        }
+        try:
+            response = self.session.post("https://gql.twitch.tv/gql", json=query, timeout=20)
+        except requests.RequestException:
+            return "error"
+        if response.status_code == 429:
+            return "cooldown"
+        if response.status_code != 200:
+            return "error"
+        try:
+            user = response.json().get("data", {}).get("user")
+        except ValueError:
+            return "error"
+        if user:
+            return "taken"
+        return "free"
+
+
+class KickChecker:
+    def __init__(self) -> None:
+        self.session = requests.Session()
+        self.session.headers.update(
+            {"User-Agent": USER_AGENT, "Accept": "application/json"}
+        )
+
+    def check(self, name: str) -> str:
+        try:
+            response = self.session.get(
+                f"https://kick.com/api/v2/channels/{name}", timeout=20
+            )
+        except requests.RequestException:
+            return "error"
+        if response.status_code == 200:
+            return "taken"
+        if response.status_code == 404:
+            return "free"
+        if response.status_code == 429:
+            return "cooldown"
         return "error"
 
 
@@ -778,7 +939,7 @@ def send_webhook(webhook: str, platform: str, name: str) -> tuple[bool, str]:
                 wait = float(response.json().get("retry_after", 1))
             except Exception:
                 wait = 1
-            time.sleep(min(wait, 5))
+            time.sleep(min(wait, 2))
             continue
         detail = response.text.strip().replace("\n", " ")[:140]
         return False, t("webhook_status", status=response.status_code, detail=detail).strip()
@@ -787,7 +948,7 @@ def send_webhook(webhook: str, platform: str, name: str) -> tuple[bool, str]:
 
 def status_line(platform: str, current: str, checked: int, found: int, target: int) -> None:
     line = (
-        f"  {PURPLE}{PLACES[platform]:<10}{RESET} {INK}{current:<8}{RESET}"
+        f"  {PURPLE}{PLACES[platform]:<12}{RESET} {INK}{current:<8}{RESET}"
         f"  {MUTED}{t('checked')} {checked}{RESET}"
         f"  {PURPLE_HOT}{t('free_of')} {found}/{target}{RESET}"
     )
@@ -821,6 +982,12 @@ def hunt(webhook: str, target: int, mode: str, platform: str) -> list[tuple[str,
         "discord": DiscordChecker,
         "fortnite": FortniteChecker,
         "roblox": RobloxChecker,
+        "minecraft": MinecraftChecker,
+        "github": GitHubChecker,
+        "telegram": TelegramChecker,
+        "chess": ChessChecker,
+        "twitch": TwitchChecker,
+        "kick": KickChecker,
     }
     checker = checkers[platform]()
     found: list[tuple[str, str]] = []
@@ -843,6 +1010,10 @@ def hunt(webhook: str, target: int, mode: str, platform: str) -> list[tuple[str,
             checked += 1
             status_line(platform, name, checked, len(found), target)
             result = checker.check(name)
+            if result == "cooldown":
+                clear_status()
+                write(f"  {ROSE}{t('cooldown', place=place)}{RESET}")
+                break
             if result == "error":
                 errors += 1
                 if errors >= 3:
