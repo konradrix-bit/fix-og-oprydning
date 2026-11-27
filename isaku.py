@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import getpass
 import itertools
 import os
 import random
@@ -19,7 +20,14 @@ ROOT = Path(__file__).resolve().parent
 FOUND_FILE = ROOT / "fundet.txt"
 GUNS_URL = "https://guns.lol/{name}"
 CLAIM_URL = "https://guns.lol/register?claim={name}&ref=claim_user_page"
-DISCORD_URL = "https://discord.com/api/v9/unique-username/username-attempt-unauthed"
+DISCORD_ACCOUNT_URL = "https://discord.com/api/v9/users/@me/pomelo-attempt"
+DISCORD_ME_URL = "https://discord.com/api/v9/users/@me"
+DISCORD_SUGGEST_URLS = (
+    "https://discord.com/api/v9/unique-username/username-suggestions-unauthed",
+    "https://discord.com/api/v10/unique-username/username-suggestions-unauthed",
+    "https://canary.discord.com/api/v9/unique-username/username-suggestions-unauthed",
+    "https://ptb.discord.com/api/v9/unique-username/username-suggestions-unauthed",
+)
 ROBLOX_URL = "https://auth.roblox.com/v1/usernames/validate"
 FORTNITE_URL = "https://www.epicgames.com/id/api/account/displayName/validate"
 USER_AGENT = (
@@ -29,7 +37,7 @@ USER_AGENT = (
 )
 DELAYS = {
     "guns": 0.15,
-    "discord": 0.05,
+    "discord": 0.02,
     "fortnite": 0.15,
     "roblox": 0.15,
     "minecraft": 0.05,
@@ -119,7 +127,12 @@ COPY = {
         "subtitle": "ledige navne",
         "too_short": "{place} tillader ikke navne under {minimum} bogstaver, så det sted springes over.",
         "platform_blocked": "{place} svarede ikke, så det sted stoppes.",
-        "cooldown": "{place} bad om en lang pause. Det sted stoppes med det samme.",
+        "cooldown": "{place} er brugt op for nu. Det sted stoppes, uden at vente den lange pause.",
+        "token_help": "Discord lukker den offentlige søgning efter få navne. Din egen token tjekker navnene på din konto i stedet. Den skifter ikke navn og tilføjer ingen.",
+        "token_hint": "Indsæt token, eller tryk Enter for at springe over",
+        "token_bad": "Den token virkede ikke. Prøv igen, eller tryk Enter.",
+        "token_ok": "tjekker navne på kontoen {name}",
+        "token_skip": "bruger Discords offentlige navnetjek og skifter adresse, når en er brugt op",
         "mixing_letters": "blander {count} {place}-navne på {length} bogstaver...",
         "mixing_other": "laver andre {place}-navne...",
         "searching": "leder efter {target} ledige {place}-navne",
@@ -170,7 +183,12 @@ COPY = {
         "subtitle": "free names",
         "too_short": "{place} does not allow names under {minimum} letters, so that site is skipped.",
         "platform_blocked": "{place} did not answer, so that site is stopped.",
-        "cooldown": "{place} asked for a long pause. That site stops right away.",
+        "cooldown": "{place} is used up for now. That site stops, without waiting out the long pause.",
+        "token_help": "Discord closes the public search after a few names. Your own token checks names on your account instead. It does not change your name and it does not add anyone.",
+        "token_hint": "Paste a token, or press Enter to skip",
+        "token_bad": "That token did not work. Try again, or press Enter.",
+        "token_ok": "checking names on the account {name}",
+        "token_skip": "using Discord's public name check and switching address when one is used up",
         "mixing_letters": "shuffling {count} {place} names of {length} letters...",
         "mixing_other": "making other {place} names...",
         "searching": "looking for {target} free {place} names",
@@ -461,6 +479,27 @@ def prompt_mode() -> str:
         write(f"  {ROSE}{t('names_bad')}{RESET}")
 
 
+def prompt_discord_token() -> str:
+    write()
+    write(f"  {MUTED}{t('token_help')}{RESET}")
+    while True:
+        write(f"  {MUTED}{t('token_hint')}{RESET}")
+        sys.stdout.write(f"  {PURPLE_HOT}›{RESET} ")
+        sys.stdout.flush()
+        try:
+            value = getpass.getpass("").strip()
+        except Exception:
+            value = input().strip()
+        if not value:
+            write(f"  {MUTED}{t('token_skip')}{RESET}")
+            return ""
+        account = discord_account_name(value)
+        if account:
+            write(f"  {MINT}{t('token_ok', name=account)}{RESET}")
+            return value
+        write(f"  {ROSE}{t('token_bad')}{RESET}")
+
+
 def prompt_places() -> list[str]:
     words = {
         "1": "guns",
@@ -615,44 +654,135 @@ class Checker:
         return "error"
 
 
-class DiscordChecker:
-    """Reads Discord's public name suggestion. It does not claim the name."""
+def limit_seconds(response: requests.Response) -> float | None:
+    try:
+        payload = response.json()
+        if "retry_after" in payload:
+            return float(payload["retry_after"])
+    except (TypeError, ValueError):
+        pass
+    header = response.headers.get("Retry-After")
+    if header:
+        try:
+            return float(header)
+        except ValueError:
+            return None
+    return None
 
-    def __init__(self) -> None:
-        self.session = requests.Session()
-        self.session.headers.update(
+
+def discord_account_name(token: str) -> str | None:
+    """Confirm a token belongs to an account. The token is not stored."""
+    try:
+        response = requests.get(
+            DISCORD_ME_URL,
+            headers={"Authorization": token, "User-Agent": USER_AGENT, "Accept": "application/json"},
+            timeout=20,
+        )
+    except requests.RequestException:
+        return None
+    if response.status_code != 200:
+        return None
+    try:
+        return str(response.json().get("username") or "")
+    except ValueError:
+        return None
+
+
+class DiscordChecker:
+    """Looks up whether a person already has the name. It does not claim it or add anyone."""
+
+    def __init__(self, token: str = "") -> None:
+        self.token = token.strip()
+        self.public = requests.Session()
+        self.public.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json"})
+        self.account = requests.Session()
+        self.account.headers.update(
             {
                 "User-Agent": USER_AGENT,
                 "Accept": "application/json",
                 "Content-Type": "application/json",
-                "Origin": "https://discord.com",
-                "Referer": "https://discord.com/register",
             }
         )
+        if self.token:
+            self.account.headers["Authorization"] = self.token
+        self.quiet_until = {url: 0.0 for url in DISCORD_SUGGEST_URLS}
 
     def check(self, name: str) -> str:
-        """Suggest a name instead of the slow availability call. No long wait."""
-        try:
-            response = self.session.get(
-                "https://discord.com/api/v9/unique-username/username-suggestions-unauthed",
-                params={"global_name": name},
-                timeout=20,
-            )
-        except requests.RequestException:
+        if self.token:
+            result = self._account(name)
+            if result != "cooldown":
+                return result
+        return self._public(name)
+
+    def _account(self, name: str) -> str:
+        """Dry-run on the account. It does not change the username."""
+        for _attempt in range(2):
+            try:
+                response = self.account.post(
+                    DISCORD_ACCOUNT_URL, json={"username": name}, timeout=20
+                )
+            except requests.RequestException:
+                return "error"
+            if response.status_code == 200:
+                try:
+                    taken = response.json().get("taken")
+                except ValueError:
+                    return "error"
+                if taken is True:
+                    return "taken"
+                if taken is False:
+                    return "free"
+                return "error"
+            if response.status_code == 429:
+                wait = limit_seconds(response)
+                if wait is not None and wait <= 4:
+                    time.sleep(wait)
+                    continue
+                return "cooldown"
             return "error"
-        if response.status_code == 429:
-            return "cooldown"
-        if response.status_code != 200:
-            return "error"
-        try:
-            suggested = str(response.json().get("username", "")).lower()
-        except ValueError:
-            return "error"
-        if not suggested:
-            return "error"
-        if suggested == name.lower():
-            return "free"
-        return "taken"
+        return "cooldown"
+
+    def _public(self, name: str) -> str:
+        """Read a suggested username. A long limit switches address instead of waiting."""
+        now = time.monotonic()
+        limited = False
+        for url in DISCORD_SUGGEST_URLS:
+            if self.quiet_until[url] > now:
+                limited = True
+                continue
+            host = urlparse(url).netloc
+            try:
+                response = self.public.get(
+                    url,
+                    params={"global_name": name},
+                    headers={
+                        "Origin": f"https://{host}",
+                        "Referer": f"https://{host}/register",
+                    },
+                    timeout=20,
+                )
+            except requests.RequestException:
+                continue
+            if response.status_code == 429:
+                wait = limit_seconds(response)
+                if wait is not None and wait <= 4:
+                    time.sleep(wait)
+                    continue
+                self.quiet_until[url] = time.monotonic() + (wait if wait is not None else 60)
+                limited = True
+                continue
+            if response.status_code != 200:
+                continue
+            try:
+                suggested = str(response.json().get("username", "")).lower()
+            except ValueError:
+                continue
+            if not suggested:
+                continue
+            if suggested == name.lower():
+                return "free"
+            return "taken"
+        return "cooldown" if limited else "error"
 
 
 class RobloxChecker:
@@ -961,7 +1091,9 @@ def clear_status() -> None:
     sys.stdout.flush()
 
 
-def hunt(webhook: str, target: int, mode: str, platform: str) -> list[tuple[str, str]]:
+def hunt(
+    webhook: str, target: int, mode: str, platform: str, token: str = ""
+) -> list[tuple[str, str]]:
     known = load_known(platform)
     place = PLACES[platform]
     delay = DELAYS[platform]
@@ -989,7 +1121,10 @@ def hunt(webhook: str, target: int, mode: str, platform: str) -> list[tuple[str,
         "twitch": TwitchChecker,
         "kick": KickChecker,
     }
-    checker = checkers[platform]()
+    if platform == "discord":
+        checker = DiscordChecker(token)
+    else:
+        checker = checkers[platform]()
     found: list[tuple[str, str]] = []
     checked = 0
     errors = 0
@@ -1080,6 +1215,7 @@ def main() -> None:
     target = prompt_count()
     mode = prompt_mode()
     places = prompt_places()
+    token = prompt_discord_token() if "discord" in places else ""
     found: list[tuple[str, str]] = []
     active = 0
     try:
@@ -1091,7 +1227,7 @@ def main() -> None:
                 )
                 continue
             active += 1
-            found.extend(hunt(webhook, target, mode, platform))
+            found.extend(hunt(webhook, target, mode, platform, token))
     except KeyboardInterrupt:
         pass
     finish(found, target * active if active else target)
